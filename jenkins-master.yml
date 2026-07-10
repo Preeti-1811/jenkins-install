@@ -1,0 +1,66 @@
+---
+- name: Create a Jenkins master
+  hosts: jenkins_master
+  become: yes
+  become_user: root
+
+  tasks:
+
+    - name: Make a Jenkins directory
+      file:
+        path: /opt/jenkins
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Update system
+      apt:
+        update_cache: yes
+        upgrade: yes
+
+    - name: Install required packages
+      apt:
+        pkg:
+          - openjdk-21-jdk
+          - wget
+          - net-tools
+        state: present
+        update_cache: yes
+
+    - name: Download Jenkins package
+      get_url:
+        url: https://get.jenkins.io/war-stable/latest/jenkins.war
+        dest: /opt/jenkins/jenkins.war
+        mode: '0644'
+
+    - name: Verify downloaded file
+      stat:
+        path: /opt/jenkins/jenkins.war
+      register: jenkins_file
+
+    - name: Launch Jenkins
+      shell: |
+        nohup java -jar /opt/jenkins/jenkins.war --enable-future-java > /var/log/jenkins.log 2>&1 &
+      args:
+        executable: /bin/bash
+
+    - name: Wait for Jenkins to respond on port 8080
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: 8080
+        delay: 10
+        timeout: 300
+
+    - name: Wait for the initial password file
+      wait_for:
+        path: /root/.jenkins/secrets/initialAdminPassword
+        timeout: 300
+
+    - name: Get initial password
+      shell: cat /root/.jenkins/secrets/initialAdminPassword
+      register: p
+
+    - name: Display initial password
+      debug:
+        msg: "{{ p.stdout }}"
